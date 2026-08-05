@@ -166,6 +166,8 @@ export default function NovaVistoriaScreen() {
       return;
     }
     setSending(true);
+    console.log('FOTOS AO ENVIAR:', JSON.stringify(fotos.map((f,i) => ({i, tem: !!f}))));
+    console.log('DOCS AO ENVIAR:', JSON.stringify(docs.map((d,i) => ({i, tem: !!d}))));
     try {
       const { data: sol } = await createSolicitacao(form);
       const id: number = sol.id;

@@ -57,7 +57,7 @@ function PhotoThumb({ url, label, size = 'md' }: { url?: string; label?: string;
       {/* Lightbox */}
       {open && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4" onClick={() => setOpen(false)}>
-          <img src={url} alt={label} className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" crossOrigin="anonymous" />
+          <img src={url} alt={label} className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" />
           <button className="absolute top-4 right-4 text-white text-2xl font-bold bg-black/40 w-10 h-10 rounded-full flex items-center justify-center" onClick={() => setOpen(false)}>✕</button>
           {label && <p className="absolute bottom-6 text-white text-sm bg-black/50 px-4 py-2 rounded-full">{label}</p>}
         </div>

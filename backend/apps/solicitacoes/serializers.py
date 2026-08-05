@@ -78,11 +78,12 @@ class SolicitacaoCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Solicitacao
         fields = [
-            'tipo', 'tipo_unidade', 'nome_titular', 'cpf_cnpj', 'telefone',
+            'id', 'tipo', 'tipo_unidade', 'nome_titular', 'cpf_cnpj', 'telefone',
             'email_cliente', 'cep', 'logradouro', 'numero', 'bairro',
             'cidade', 'estado', 'potencia_kw', 'observacoes',
             'latitude', 'longitude', 'maps_place_id', 'maps_endereco_formatado',
         ]
+        read_only_fields = ['id']
 
     def create(self, validated_data):
         validated_data['cliente'] = self.context['request'].user
