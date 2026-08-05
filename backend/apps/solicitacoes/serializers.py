@@ -59,10 +59,37 @@ class SolicitacaoListSerializer(serializers.ModelSerializer):
         return obj.arquivos.filter(tipo='foto_vistoria').count()
 
 
+class DocumentoGeradoSerializer(serializers.ModelSerializer):
+    pdf_url = serializers.SerializerMethodField()
+    tipo_display = serializers.CharField(source='get_tipo_display', read_only=True)
+
+    class Meta:
+        from apps.documentos.models import DocumentoGerado
+        model = DocumentoGerado
+        fields = ['id', 'tipo', 'tipo_display', 'pdf_url', 'conteudo_texto', 'data_geracao']
+
+    def get_pdf_url(self, obj):
+        if not obj.arquivo_pdf:
+            return None
+        try:
+            from django.conf import settings
+            url = obj.arquivo_pdf.url
+            base = getattr(settings, 'MEDIA_BASE_URL', '').rstrip('/')
+            if base:
+                return f"{base}{url}"
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(url)
+            return url
+        except Exception:
+            return None
+
+
 class SolicitacaoSerializer(serializers.ModelSerializer):
     cliente = UserSerializer(read_only=True)
     arquivos = ArquivoSerializer(many=True, read_only=True)
     historico = HistoricoSerializer(many=True, read_only=True)
+    documentos = DocumentoGeradoSerializer(many=True, read_only=True)
     tipo_display = serializers.CharField(source='get_tipo_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
 

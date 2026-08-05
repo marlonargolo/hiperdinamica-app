@@ -252,6 +252,26 @@ def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
 
     buf = io.BytesIO()
 
+    def safe_table(data, **kwargs):
+        """Garante que todas células sejam flowables válidos."""
+        from reportlab.platypus import Paragraph
+        from reportlab.lib.styles import getSampleStyleSheet
+        _styles = getSampleStyleSheet()
+        _body = ParagraphStyle('sb', parent=_styles['Normal'], fontSize=9, fontName='Helvetica', textColor=CINZA_ESCURO)
+        safe_data = []
+        for row in data:
+            safe_row = []
+            for cell in row:
+                if isinstance(cell, str):
+                    safe_row.append(Paragraph(cell.replace('\n', '<br/>') or ' ', _body))
+                elif cell is None:
+                    safe_row.append(Paragraph(' ', _body))
+                else:
+                    safe_row.append(cell)
+            safe_data.append(safe_row)
+        return Table(safe_data, **kwargs)
+
+
     class NumberedCanvas(pdfcanvas.Canvas):
         def __init__(self, *args, **kwargs):
             pdfcanvas.Canvas.__init__(self, *args, **kwargs)
@@ -337,14 +357,14 @@ def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
 
     # Info card
     info_data = [
-        [Paragraph('<b>Cliente</b>', style_label), Paragraph(sol.nome_titular or sol.cliente.nome, style_value),
-         Paragraph('<b>Potência</b>', style_label), Paragraph(f'{sol.potencia_kw} kW', style_value)],
-        [Paragraph('<b>Cidade</b>', style_label), Paragraph(f'{sol.cidade}/BA', style_value),
+        [Paragraph('<b>Cliente</b>', style_label), Paragraph(str(sol.nome_titular or sol.cliente.nome or '-'), style_value),
+         Paragraph('<b>Potência</b>', style_label), Paragraph(f'{sol.potencia_kw or "-"} kW', style_value)],
+        [Paragraph('<b>Cidade</b>', style_label), Paragraph(f'{sol.cidade or "-"}/BA', style_value),
          Paragraph('<b>Data</b>', style_label), Paragraph(datetime.now().strftime('%d/%m/%Y'), style_value)],
-        [Paragraph('<b>Tipo</b>', style_label), Paragraph(sol.get_tipo_display(), style_value),
-         Paragraph('<b>Unidade</b>', style_label), Paragraph(sol.get_tipo_unidade_display(), style_value)],
+        [Paragraph('<b>Tipo</b>', style_label), Paragraph(str(sol.get_tipo_display()), style_value),
+         Paragraph('<b>Unidade</b>', style_label), Paragraph(str(sol.get_tipo_unidade_display()), style_value)],
     ]
-    info_table = Table(info_data, colWidths=[3*cm, 6.5*cm, 3*cm, 4*cm])
+    info_table = safe_table(info_data, colWidths=[3*cm, 6.5*cm, 3*cm, 4*cm])
     info_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, -1), CINZA_CLARO),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E0E0E0')),
@@ -390,14 +410,20 @@ def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
     in_table = False
     for line in mat_lines:
         if line.startswith('|') and '---' not in line:
-            in_table = True
             cells = [c.strip() for c in line.split('|') if c.strip()]
-            table_rows.append(cells)
+            if len(cells) >= 2:  # ignorar linhas com menos de 2 células
+                in_table = True
+                table_rows.append(cells)
         else:
             if in_table and table_rows:
                 # Render collected table
                 col_widths = [0.8*cm, 3.5*cm, 5*cm, 3*cm, 1.5*cm, 1.8*cm]
-                t = Table(table_rows, colWidths=col_widths[:len(table_rows[0])])
+                # Converter células string para Paragraph
+                safe_rows = []
+                for row in table_rows:
+                    safe_row = [Paragraph(str(cell), style_body) if isinstance(cell, str) else cell for cell in row]
+                    safe_rows.append(safe_row)
+                t = safe_table(safe_rows, colWidths=col_widths[:len(safe_rows[0])])
                 t.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), VERDE),
                     ('TEXTCOLOR', (0, 0), (-1, 0), BRANCO),
@@ -458,7 +484,7 @@ def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
                     row_cells.append([''])
 
             if row_cells:
-                foto_table = Table([row_cells], colWidths=[8.5*cm, 8.5*cm])
+                foto_table = safe_table([row_cells], colWidths=[8.5*cm, 8.5*cm])
                 foto_table.setStyle(TableStyle([
                     ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
                     ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -475,16 +501,12 @@ def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
     story.append(Spacer(1, 1*cm))
     story.append(HRFlowable(width='100%', thickness=1, color=VERDE, spaceAfter=8))
     sig_data = [
-        [Paragraph('<b>Responsável Técnico</b>', style_label),
-         Paragraph('<b>Empresa</b>', style_label)],
-        [Paragraph('Eng. Affonso de Genaro Junior', style_value),
-         Paragraph('Hiperdinâmica Engenharia', style_value)],
-        [Paragraph('CREA-BA 18.373', style_value),
-         Paragraph('CNPJ: 26.874.430/0001-26', style_value)],
-        [Paragraph(datetime.now().strftime('Data: %d/%m/%Y'), style_value),
-         Paragraph('Costa Azul, Salvador-BA', style_value)],
+        [Paragraph('<b>Responsável Técnico</b>', style_label), Paragraph('<b>Empresa</b>', style_label)],
+        [Paragraph('Eng. Affonso de Genaro Junior', style_value), Paragraph('Hiperdinâmica Engenharia', style_value)],
+        [Paragraph('CREA-BA 18.373', style_value), Paragraph('CNPJ: 26.874.430/0001-26', style_value)],
+        [Paragraph(datetime.now().strftime('Data: %d/%m/%Y'), style_value), Paragraph('Costa Azul, Salvador-BA', style_value)],
     ]
-    sig_table = Table(sig_data, colWidths=[8.5*cm, 8.5*cm])
+    sig_table = safe_table(sig_data, colWidths=[8.5*cm, 8.5*cm])
     sig_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), VERDE_CLARO),
         ('PADDING', (0, 0), (-1, -1), 6),
@@ -634,7 +656,32 @@ def processar_vistoria_task(self, solicitacao_id):
 
         # Step 3: Generate premium PDF
         logger.info(f'[{solicitacao_id}] Generating PDF...')
-        pdf_bytes = _generate_pdf(sol, relatorio, lista, orientacao, fotos_paths)
+        try:
+            pdf_bytes = _generate_pdf(sol, relatorio, lista, orientacao, fotos_paths)
+        except Exception as pdf_err:
+            logger.warning(f'[{solicitacao_id}] PDF generation failed: {pdf_err}, generating simple PDF...')
+            # Fallback: PDF simples sem tabelas
+            import io
+            from reportlab.lib.pagesizes import A4
+            from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+            from reportlab.lib.styles import getSampleStyleSheet
+            buf = io.BytesIO()
+            doc = SimpleDocTemplate(buf, pagesize=A4)
+            styles = getSampleStyleSheet()
+            story = []
+            for section, text in [('RELATÓRIO DE VISTORIA', relatorio), ('LISTA DE MATERIAIS', lista), ('ORIENTAÇÃO TÉCNICA', orientacao)]:
+                story.append(Paragraph(f'<b>{section}</b>', styles['Heading1']))
+                story.append(Spacer(1, 12))
+                for line in text.split('\n'):
+                    if line.strip():
+                        try:
+                            story.append(Paragraph(line.strip(), styles['Normal']))
+                        except:
+                            story.append(Paragraph('...', styles['Normal']))
+                story.append(Spacer(1, 20))
+            doc.build(story)
+            buf.seek(0)
+            pdf_bytes = buf.read()
 
         # Step 4: Save DocumentoGerado records
         today_str = datetime.now().strftime('%Y%m%d')
