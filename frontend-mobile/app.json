@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Hiperdinâmica Solar",
+    "slug": "hiperdinamica-app",
+    "version": "1.0.0",
+    "sdkVersion": "54.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1A7A2E"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "br.com.hiperdinamica.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1A7A2E"
+      },
+      "package": "br.com.hiperdinamica.app"
+    },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "Permitir acesso à câmera para tirar fotos de vistoria." }],
+      ["expo-image-picker", { "photosPermission": "Permitir acesso à galeria para selecionar fotos." }]
+    ]
+  }
+}
