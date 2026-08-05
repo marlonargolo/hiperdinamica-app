@@ -2,28 +2,19 @@
 __pycache__/
 *.pyc
 *.pyo
-*.pyd
 .env
 *.egg-info/
-dist/
-build/
 
 # Node
 node_modules/
 .expo/
 dist/
-.next/
 
-# Docker
-*.log
-
-# Secrets
-*.pem
-*.key
-credentials.json
-
-# Media uploads (não versionar arquivos de usuários)
+# Media uploads
 backend/media/
+
+# Logs
+*.log
 
 # OS
 .DS_Store

@@ -1,3 +1,4 @@
+import React from 'react';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSolicitacao, alterarStatus, processarSolicitacao } from '../services/api';
@@ -66,23 +67,35 @@ function PhotoThumb({ url, label, size = 'md' }: { url?: string; label?: string;
 }
 
 // Google Maps embed
+const MAPS_KEY = 'AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o';
+
 function MapsEmbed({ lat, lng, address }: { lat: string; lng: string; address?: string }) {
-  const q = lat && lng ? `${lat},${lng}` : encodeURIComponent(address || '');
+  const [useOSM, setUseOSM] = React.useState(false);
+  const satelliteUrl = `https://www.google.com/maps/embed/v1/view?key=${MAPS_KEY}&center=${lat},${lng}&zoom=19&maptype=satellite`;
+  const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${parseFloat(lng)-0.003},${parseFloat(lat)-0.003},${parseFloat(lng)+0.003},${parseFloat(lat)+0.003}&layer=mapnik&marker=${lat},${lng}`;
+  const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
   return (
     <div className="rounded-xl overflow-hidden border border-gray-200 mt-2">
       <iframe
-        title="Localização"
-        width="100%" height="220"
+        title="Localização Satélite"
+        width="100%" height="260"
         loading="lazy"
         style={{ border: 0 }}
-        src={`https://www.google.com/maps/embed/v1/place?key=AIzaSyBDSo1pMTQYIK5-oBBnNBZ2BomFNSMimiA&q=${q}&zoom=17`}
+        src={useOSM ? osmUrl : satelliteUrl}
+        onError={() => setUseOSM(true)}
       />
       <div className="px-3 py-2 bg-gray-50 flex items-center justify-between">
         <span className="text-xs text-gray-500 truncate">{address || `${lat}, ${lng}`}</span>
-        <a href={`https://maps.google.com/?q=${q}`} target="_blank" rel="noreferrer"
-          className="text-xs text-green-700 font-semibold flex items-center gap-1 ml-2 shrink-0">
-          <ExternalLink className="w-3 h-3" /> Abrir Maps
-        </a>
+        <div className="flex items-center gap-3 ml-2 shrink-0">
+          <button onClick={() => setUseOSM(!useOSM)}
+            className="text-xs text-gray-500 hover:text-green-700 font-medium">
+            {useOSM ? '🛰️ Satélite' : '🗺️ Mapa'}
+          </button>
+          <a href={mapsUrl} target="_blank" rel="noreferrer"
+            className="text-xs text-green-700 font-semibold flex items-center gap-1">
+            <ExternalLink className="w-3 h-3" /> Abrir Maps
+          </a>
+        </div>
       </div>
     </div>
   );

@@ -14,15 +14,16 @@ class ArquivoSerializer(serializers.ModelSerializer):
     def get_url(self, obj):
         if not obj.arquivo:
             return None
-        request = self.context.get('request')
         try:
+            from django.conf import settings
             url = obj.arquivo.url
+            base = getattr(settings, 'MEDIA_BASE_URL', '').rstrip('/')
+            if base:
+                return f"{base}{url}"
+            request = self.context.get('request')
             if request:
                 return request.build_absolute_uri(url)
-            # fallback: build from settings
-            from django.conf import settings
-            base = getattr(settings, 'MEDIA_BASE_URL', '')
-            return f"{base}{url}" if base else url
+            return url
         except Exception:
             return None
 
@@ -86,11 +87,13 @@ class SolicitacaoCreateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['cliente'] = self.context['request'].user
         validated_data['status'] = 'enviada'
-        return super().create(validated_data)
+        instance = self.Meta.model(**validated_data)
+        instance.save()
+        return instance
 
 
 class UploadArquivoSerializer(serializers.Serializer):
-    arquivo = serializers.ImageField(allow_empty_file=False)
+    arquivo = serializers.FileField(allow_empty_file=False)
     tipo = serializers.ChoiceField(choices=ArquivoSolicitacao.TIPO_CHOICES)
     descricao = serializers.CharField(required=False, allow_blank=True)
     ordem = serializers.IntegerField(required=False, default=0)

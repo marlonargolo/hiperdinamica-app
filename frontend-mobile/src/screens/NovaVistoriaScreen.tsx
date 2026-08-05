@@ -81,6 +81,23 @@ export default function NovaVistoriaScreen() {
 
   const setF = (k: keyof FormData, v: string) => setForm(f => ({ ...f, [k]: v }));
 
+  const buscarCEP = async (cep: string) => {
+    const cepLimpo = cep.replace(/\D/g, '');
+    if (cepLimpo.length !== 8) return;
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`);
+      const data = await res.json();
+      if (data.erro) { Alert.alert('CEP não encontrado', 'Verifique o CEP e tente novamente.'); return; }
+      setForm(f => ({
+        ...f,
+        logradouro: data.logradouro || f.logradouro,
+        bairro: data.bairro || f.bairro,
+        cidade: data.localidade || f.cidade,
+        estado: data.uf || f.estado,
+      }));
+    } catch { Alert.alert('Erro', 'Não foi possível buscar o CEP.'); }
+  };
+
   const fotosDone = fotos.filter(Boolean).length + skippedFotos.filter(Boolean).length;
   const docsDone = docs.filter(Boolean).length + skippedDocs.filter(Boolean).length;
   const formDone = form.nome_titular && form.cidade && form.potencia_kw;
@@ -184,8 +201,8 @@ export default function NovaVistoriaScreen() {
     return (
       <MapPickerScreen
         onConfirm={(data) => {
-          setF('latitude', String(data.lat));
-          setF('longitude', String(data.lng));
+          setF('latitude', parseFloat(data.lat).toFixed(6));
+          setF('longitude', parseFloat(data.lng).toFixed(6));
           setF('maps_place_id', data.pid || '');
           setF('maps_endereco_formatado', data.addr);
           setFotos(prev => { const n=[...prev]; n[0]=`https://maps.googleapis.com/maps/api/staticmap?center=${data.lat},${data.lng}&zoom=19&size=600x400&maptype=hybrid&markers=color:green%7C${data.lat},${data.lng}&key=AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o`; return n; });
@@ -503,12 +520,29 @@ export default function NovaVistoriaScreen() {
           {formStep === 2 && (
             <View>
               <Text style={s.sectionTitle}>Endereço da Instalação</Text>
+              {/* CEP com busca automática ViaCEP */}
+              <View style={s.fieldGroup}>
+                <Text style={s.fieldLabel}>CEP</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="00000-000"
+                  value={form.cep}
+                  keyboardType="numeric"
+                  maxLength={9}
+                  placeholderTextColor="#BDBDBD"
+                  onChangeText={v => {
+                    const digits = v.replace(/\D/g, '');
+                    const fmt = digits.length > 5 ? digits.slice(0,5) + '-' + digits.slice(5,8) : digits;
+                    setF('cep', fmt);
+                    if (digits.length === 8) buscarCEP(digits);
+                  }}
+                />
+              </View>
               {[
-                { label:'CEP',        key:'cep',        ph:'00000-000',      kb:'numeric' as const },
-                { label:'Logradouro', key:'logradouro', ph:'Rua / Av.',       kb:'default' as const },
-                { label:'Número',     key:'numero',     ph:'123 / S/N',      kb:'default' as const },
-                { label:'Bairro',     key:'bairro',     ph:'Centro',         kb:'default' as const },
-                { label:'Cidade *',   key:'cidade',     ph:'Salvador',       kb:'default' as const },
+                { label:'Logradouro', key:'logradouro', ph:'Preenchido automaticamente', kb:'default' as const },
+                { label:'Número',     key:'numero',     ph:'123 / S/N',                  kb:'default' as const },
+                { label:'Bairro',     key:'bairro',     ph:'Preenchido automaticamente', kb:'default' as const },
+                { label:'Cidade *',   key:'cidade',     ph:'Preenchida automaticamente', kb:'default' as const },
               ].map(f => (
                 <View key={f.key} style={s.fieldGroup}>
                   <Text style={s.fieldLabel}>{f.label}</Text>

@@ -32,7 +32,7 @@ class Solicitacao(models.Model):
 
     cliente = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
-        related_name='solicitacoes', limit_choices_to={'tipo': 'cliente'}
+        related_name='solicitacoes'
     )
     vendedor_responsavel = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
