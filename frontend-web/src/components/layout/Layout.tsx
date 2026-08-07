@@ -1,43 +1,60 @@
+import { useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, FileText, LogOut, Zap, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, FileText, LogOut, Zap, ChevronRight, Menu, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const handleLogout = () => { logout(); navigate('/login'); };
+
+  const navItems = [
+    { to: '/', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" />, end: true },
+    { to: '/solicitacoes', label: 'Vistorias', icon: <FileText className="w-4 h-4" />, end: false },
+  ];
 
   return (
     <div className="min-h-screen flex bg-gray-50">
+      {/* Overlay mobile */}
+      {menuOpen && (
+        <div className="fixed inset-0 bg-black/50 z-20 lg:hidden" onClick={() => setMenuOpen(false)} />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 bg-white shadow-sm flex flex-col border-r border-gray-100 fixed h-full z-10">
+      <aside className={`
+        fixed top-0 left-0 h-full w-64 bg-white shadow-lg flex flex-col border-r border-gray-100 z-30
+        transition-transform duration-300
+        ${menuOpen ? 'translate-x-0' : '-translate-x-full'}
+        lg:translate-x-0 lg:static lg:shadow-sm
+      `}>
         {/* Logo */}
-        <div className="p-6 border-b border-gray-100">
+        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-green-700 rounded-xl flex items-center justify-center shadow-sm">
-              <Zap className="w-5 h-5 text-white" />
+            <div className="w-9 h-9 bg-green-700 rounded-xl flex items-center justify-center shadow-sm shrink-0">
+              <Zap className="w-4 h-4 text-white" />
             </div>
             <div>
               <p className="text-gray-900 font-black text-sm leading-tight tracking-wide">HIPERDINÂMICA</p>
               <p className="text-gray-400 text-xs">Solar Engineering</p>
             </div>
           </div>
+          <button onClick={() => setMenuOpen(false)} className="lg:hidden p-1 text-gray-400 hover:text-gray-600">
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Nav */}
         <nav className="flex-1 p-4 space-y-1">
           <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest px-3 mb-3">Menu</p>
-          {[
-            { to: '/', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" />, end: true },
-            { to: '/solicitacoes', label: 'Vistorias', icon: <FileText className="w-4 h-4" />, end: false },
-          ].map(item => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
-                isActive
-                  ? 'bg-green-50 text-green-700'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-              }`
-            }>
+          {navItems.map(item => (
+            <NavLink key={item.to} to={item.to} end={item.end}
+              onClick={() => setMenuOpen(false)}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all group ${
+                  isActive ? 'bg-green-50 text-green-700' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`
+              }>
               {({ isActive }) => (
                 <>
                   <span className={`p-1.5 rounded-lg transition-colors ${isActive ? 'bg-green-100' : 'bg-gray-100 group-hover:bg-gray-200'}`}>
@@ -70,9 +87,24 @@ export default function Layout() {
       </aside>
 
       {/* Main */}
-      <main className="flex-1 ml-64 overflow-auto">
-        <Outlet />
-      </main>
+      <div className="flex-1 flex flex-col min-w-0 lg:ml-0">
+        {/* Mobile top bar */}
+        <header className="lg:hidden bg-white border-b border-gray-100 px-4 py-3 flex items-center gap-3 sticky top-0 z-10">
+          <button onClick={() => setMenuOpen(true)} className="p-2 rounded-xl hover:bg-gray-100 transition-colors">
+            <Menu className="w-5 h-5 text-gray-600" />
+          </button>
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 bg-green-700 rounded-lg flex items-center justify-center">
+              <Zap className="w-3.5 h-3.5 text-white" />
+            </div>
+            <span className="font-bold text-sm text-gray-900">Hiperdinâmica</span>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-auto">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

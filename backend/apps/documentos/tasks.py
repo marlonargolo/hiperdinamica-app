@@ -16,13 +16,54 @@ from django.core.files.base import ContentFile
 logger = logging.getLogger(__name__)
 
 
-def _b64_from_file(file_field):
-    """Return base64 string from a Django FileField."""
+def _is_pdf(file_field):
+    """Verificar se o arquivo é PDF."""
     try:
+        name = str(file_field.name).lower()
+        return name.endswith('.pdf')
+    except Exception:
+        return False
+
+
+def _b64_from_file(file_field):
+    """Return base64 string from a Django FileField, always converting to JPEG.
+    Retorna string vazia para PDFs (não suportados pela API de visão)."""
+    try:
+        # PDFs não são suportados pela API de visão da OpenAI
+        if _is_pdf(file_field):
+            logger.info(f'Skipping PDF file for vision API: {file_field.name}')
+            return ''
         file_field.seek(0)
-        return base64.b64encode(file_field.read()).decode('utf-8')
+        data = file_field.read()
+        try:
+            from PIL import Image
+            import io as _io
+            img = Image.open(_io.BytesIO(data))
+            buf = _io.BytesIO()
+            rgb = img.convert('RGB')
+            rgb.save(buf, format='JPEG', quality=85)
+            data = buf.getvalue()
+        except Exception as conv_err:
+            logger.warning(f'Image conversion failed: {conv_err}, using raw data')
+        return base64.b64encode(data).decode('utf-8')
     except Exception:
         return ''
+
+
+def _get_mime_from_file(file_field):
+    """Detectar MIME type do arquivo."""
+    try:
+        name = str(file_field.name).lower()
+        if name.endswith('.png'):
+            return 'image/png'
+        elif name.endswith('.gif'):
+            return 'image/gif'
+        elif name.endswith('.webp'):
+            return 'image/webp'
+        else:
+            return 'image/jpeg'  # default, inclusive HEIC convertido
+    except Exception:
+        return 'image/jpeg'
 
 
 def _openai_vision(client, messages, max_tokens=1500, json_mode=False):
@@ -230,294 +271,335 @@ Norma: DIS-NOR-030 | Eng. Affonso de Genaro Junior | CREA-BA 18.373
 
 
 def _generate_pdf(sol, relatorio, lista_materiais, orientacao, fotos_paths):
-    """Generate premium PDF report using ReportLab."""
+    """PDF premium seguindo o modelo oficial Hiperdinamica."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import cm
     from reportlab.platypus import (
         SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
-        PageBreak, HRFlowable, Image as RLImage
+        PageBreak, HRFlowable, Image as RLImage,
     )
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_JUSTIFY, TA_RIGHT
-    from reportlab.pdfgen import canvas as pdfcanvas
 
-    # Brand colors
-    VERDE = colors.HexColor('#1A7A2E')
+    VERDE       = colors.HexColor('#1A7A2E')
     VERDE_CLARO = colors.HexColor('#E8F5E9')
-    CINZA_ESCURO = colors.HexColor('#212121')
-    CINZA_MEDIO = colors.HexColor('#616161')
-    CINZA_CLARO = colors.HexColor('#F5F5F5')
-    BRANCO = colors.white
+    CINZA_T     = colors.HexColor('#2C2C2C')
+    CINZA_TX    = colors.HexColor('#444444')
+    CINZA_CL    = colors.HexColor('#F5F5F5')
+    CINZA_BD    = colors.HexColor('#CCCCCC')
+    BRANCO      = colors.white
 
+    W, H = A4
     buf = io.BytesIO()
-
-    def safe_table(data, **kwargs):
-        """Garante que todas células sejam flowables válidos."""
-        from reportlab.platypus import Paragraph
-        from reportlab.lib.styles import getSampleStyleSheet
-        _styles = getSampleStyleSheet()
-        _body = ParagraphStyle('sb', parent=_styles['Normal'], fontSize=9, fontName='Helvetica', textColor=CINZA_ESCURO)
-        safe_data = []
-        for row in data:
-            safe_row = []
-            for cell in row:
-                if isinstance(cell, str):
-                    safe_row.append(Paragraph(cell.replace('\n', '<br/>') or ' ', _body))
-                elif cell is None:
-                    safe_row.append(Paragraph(' ', _body))
-                else:
-                    safe_row.append(cell)
-            safe_data.append(safe_row)
-        return Table(safe_data, **kwargs)
-
-
-    class NumberedCanvas(pdfcanvas.Canvas):
-        def __init__(self, *args, **kwargs):
-            pdfcanvas.Canvas.__init__(self, *args, **kwargs)
-            self._saved_page_states = []
-
-        def showPage(self):
-            self._saved_page_states.append(dict(self.__dict__))
-            self._startPage()
-
-        def save(self):
-            num_pages = len(self._saved_page_states)
-            for state in self._saved_page_states:
-                self.__dict__.update(state)
-                self.draw_page_number(num_pages)
-                pdfcanvas.Canvas.showPage(self)
-            pdfcanvas.Canvas.save(self)
-
-        def draw_page_number(self, page_count):
-            self.setFont('Helvetica', 8)
-            self.setFillColor(CINZA_MEDIO)
-            self.drawRightString(A4[0] - 2*cm, 1.2*cm, f'Página {self._pageNumber} de {page_count}')
-            self.setFillColor(VERDE)
-            self.drawString(2*cm, 1.2*cm, 'Hiperdinâmica Engenharia | CREA-BA 18.373')
 
     def header_footer(canvas, doc):
         canvas.saveState()
-        w, h = A4
-        # Green header bar
         canvas.setFillColor(VERDE)
-        canvas.rect(0, h - 2.5*cm, w, 2.5*cm, fill=True, stroke=False)
-        # Company name in header
+        canvas.rect(0, H - 2.2*cm, W, 2.2*cm, fill=True, stroke=False)
         canvas.setFillColor(BRANCO)
-        canvas.setFont('Helvetica-Bold', 14)
-        canvas.drawString(2*cm, h - 1.5*cm, 'HIPERDINÂMICA ENGENHARIA')
+        canvas.setFont('Helvetica-Bold', 13)
+        canvas.drawString(1.5*cm, H - 1.3*cm, 'HIPERDINAMICA ENGENHARIA')
         canvas.setFont('Helvetica', 9)
-        canvas.drawString(2*cm, h - 2.0*cm, 'Relatório de Vistoria Técnica | Usina Fotovoltaica')
-        # Date top right
+        canvas.drawString(1.5*cm, H - 1.85*cm, 'Relatorio de Vistoria Tecnica | Usina Fotovoltaica')
         canvas.setFont('Helvetica', 8)
-        canvas.drawRightString(w - 2*cm, h - 1.5*cm, datetime.now().strftime('%d/%m/%Y'))
-        # Footer bar
-        canvas.setFillColor(VERDE)
-        canvas.rect(0, 0, w, 0.8*cm, fill=True, stroke=False)
+        canvas.drawRightString(W - 1.5*cm, H - 1.3*cm, datetime.now().strftime('%d/%m/%Y'))
+        canvas.setStrokeColor(VERDE)
+        canvas.setLineWidth(2)
+        canvas.line(1.5*cm, 1.4*cm, W - 1.5*cm, 1.4*cm)
+        canvas.setFillColor(CINZA_TX)
+        canvas.setFont('Helvetica', 7.5)
+        canvas.drawString(1.5*cm, 0.8*cm, 'Hiperdinamica Engenharia | Eng. Affonso de Genaro Junior | CREA-BA 18.373')
+        canvas.drawRightString(W - 1.5*cm, 0.8*cm, f'Pagina {doc.page}')
         canvas.restoreState()
 
-    doc = SimpleDocTemplate(
+    doc_obj = SimpleDocTemplate(
         buf, pagesize=A4,
-        leftMargin=2*cm, rightMargin=2*cm,
-        topMargin=3.2*cm, bottomMargin=2*cm,
-        title=f'Relatório de Vistoria - {sol.nome_titular or sol.cliente.nome}',
-        author='Hiperdinâmica Engenharia',
+        leftMargin=1.8*cm, rightMargin=1.8*cm,
+        topMargin=2.8*cm, bottomMargin=2.2*cm,
     )
 
-    styles = getSampleStyleSheet()
-    style_title = ParagraphStyle('Title', parent=styles['Normal'],
-        fontSize=18, fontName='Helvetica-Bold', textColor=VERDE,
-        spaceAfter=6, alignment=TA_CENTER)
-    style_subtitle = ParagraphStyle('Sub', parent=styles['Normal'],
-        fontSize=10, fontName='Helvetica', textColor=CINZA_MEDIO,
-        spaceAfter=12, alignment=TA_CENTER)
-    style_h1 = ParagraphStyle('H1', parent=styles['Normal'],
-        fontSize=13, fontName='Helvetica-Bold', textColor=BRANCO,
-        spaceBefore=14, spaceAfter=6, backColor=VERDE,
-        leftIndent=-10, rightIndent=-10, borderPadding=(4, 8, 4, 8))
-    style_h2 = ParagraphStyle('H2', parent=styles['Normal'],
-        fontSize=11, fontName='Helvetica-Bold', textColor=VERDE,
-        spaceBefore=10, spaceAfter=4, borderPadding=(2, 0, 2, 0),
-        borderColor=VERDE, borderWidth=0, leftIndent=0)
-    style_body = ParagraphStyle('Body', parent=styles['Normal'],
-        fontSize=9, fontName='Helvetica', textColor=CINZA_ESCURO,
-        spaceAfter=4, leading=14, alignment=TA_JUSTIFY)
-    style_label = ParagraphStyle('Label', parent=styles['Normal'],
-        fontSize=8, fontName='Helvetica-Bold', textColor=CINZA_MEDIO)
-    style_value = ParagraphStyle('Value', parent=styles['Normal'],
-        fontSize=9, fontName='Helvetica', textColor=CINZA_ESCURO)
+    def mk_style(**kw):
+        base = ParagraphStyle('x', fontName='Helvetica', fontSize=9,
+                               textColor=CINZA_TX, leading=13)
+        for k, v in kw.items():
+            setattr(base, k, v)
+        return base
+
+    s_titulo   = mk_style(fontName='Helvetica-Bold', fontSize=16, textColor=VERDE, alignment=TA_CENTER, spaceAfter=4)
+    s_sub      = mk_style(fontSize=11, textColor=CINZA_TX, alignment=TA_CENTER, spaceAfter=2)
+    s_modelo   = mk_style(fontName='Helvetica-Oblique', fontSize=9,
+                          textColor=colors.HexColor('#888888'), alignment=TA_CENTER, spaceAfter=12)
+    s_secao    = mk_style(fontName='Helvetica-Bold', fontSize=11, textColor=BRANCO,
+                          spaceBefore=10, spaceAfter=6, backColor=VERDE,
+                          leftIndent=-0.3*cm, rightIndent=-0.3*cm,
+                          borderPadding=(5, 8, 5, 8))
+    s_label    = mk_style(fontName='Helvetica-Bold', fontSize=8.5, textColor=CINZA_T)
+    s_valor    = mk_style(fontSize=8.5, textColor=CINZA_TX)
+    s_body     = mk_style(alignment=TA_JUSTIFY, spaceAfter=4)
+    s_bullet   = mk_style(leftIndent=0.5*cm, spaceAfter=3)
+    s_fl       = mk_style(fontSize=8, textColor=CINZA_T, alignment=TA_CENTER, spaceBefore=4)
+    s_fobs     = mk_style(fontSize=7.5, textColor=colors.HexColor('#888888'), alignment=TA_CENTER)
+    s_ass_l    = mk_style(fontName='Helvetica-Bold', fontSize=8.5, textColor=CINZA_T, alignment=TA_CENTER)
+    s_ass_v    = mk_style(fontSize=8.5, textColor=CINZA_TX, alignment=TA_CENTER)
+
+    def SP(text, style):
+        if text is None: text = '-'
+        text = str(text).strip() or '-'
+        text = text.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')
+        try:
+            return Paragraph(text, style)
+        except Exception:
+            return Paragraph('-', style)
 
     story = []
 
-    # Cover page elements
-    story.append(Spacer(1, 0.5*cm))
-    story.append(Paragraph('RELATÓRIO DE VISTORIA TÉCNICA', style_title))
-    story.append(Paragraph('Check list para Aumento de Carga | Usina Fotovoltaica', style_subtitle))
-    story.append(HRFlowable(width='100%', thickness=2, color=VERDE, spaceAfter=12))
+    # ── Dados extraídos ──────────────────────────────────────────────────────
+    dados   = sol.dados_extraidos or {}
+    doc_i   = dados.get('doc_info') or {}
+    bill_i  = dados.get('bill_info') or {}
+    photo_i = dados.get('photo_info') or {}
 
-    # Info card
-    info_data = [
-        [Paragraph('<b>Cliente</b>', style_label), Paragraph(str(sol.nome_titular or sol.cliente.nome or '-'), style_value),
-         Paragraph('<b>Potência</b>', style_label), Paragraph(f'{sol.potencia_kw or "-"} kW', style_value)],
-        [Paragraph('<b>Cidade</b>', style_label), Paragraph(f'{sol.cidade or "-"}/BA', style_value),
-         Paragraph('<b>Data</b>', style_label), Paragraph(datetime.now().strftime('%d/%m/%Y'), style_value)],
-        [Paragraph('<b>Tipo</b>', style_label), Paragraph(str(sol.get_tipo_display()), style_value),
-         Paragraph('<b>Unidade</b>', style_label), Paragraph(str(sol.get_tipo_unidade_display()), style_value)],
+    def v(*keys):
+        for key in keys:
+            for src in [doc_i, bill_i, photo_i]:
+                val = src.get(key, '')
+                if val and str(val).strip() not in ('', 'None', 'null', '-'):
+                    return str(val).strip()
+        return ''
+
+    nome       = v('nome') or sol.nome_titular or sol.cliente.nome or '-'
+    cpf        = v('cpf') or sol.cpf_cnpj or '-'
+    cnpj       = v('cnpj') or '-'
+    tel        = v('telefone') or sol.telefone or '-'
+    email_c    = v('email') or sol.email_cliente or '-'
+    conta_c    = v('conta_contrato') or '-'
+    medidor    = v('numero_medidor') or '-'
+    carga_kw   = v('carga_instalada_kw') or '-'
+    tensao     = v('tensao', 'tensao_alimentacao') or '-'
+    sist_al    = v('sistema_alimentacao') or '-'
+    tipo_med   = v('tipo_medicao') or '-'
+    tipo_uso   = v('tipo_uso') or sol.tipo_unidade or '-'
+    padrao     = v('padrao_entrada') or '-'
+    cep_s      = sol.cep or v('cep') or '-'
+    end_s      = (f"{sol.logradouro}, {sol.numero}".strip(', ') if sol.logradouro else v('endereco')) or '-'
+    cidade_s   = sol.cidade or v('cidade', 'localidade') or '-'
+    estado_s   = sol.estado or v('uf') or 'BA'
+    pot_kw     = sol.potencia_kw or '-'
+    transf     = v('transformador_identificado') or '-'
+    pot_tr     = v('potencia_transformador') or '-'
+    dist_cx    = v('distancia_ponto_conexao') or '-'
+    barram     = v('condicao_barramento') or '-'
+    disjuntor  = v('disjuntor_recomendado') or '-'
+    pad_rec    = v('tipo_padrao_recomendado') or '-'
+    cond_est   = v('condicao_estrutura') or '-'
+    area_s     = v('area_disponivel_m2') or '-'
+    sombr      = v('sombreamento') or '-'
+    conclusao  = v('conclusao_tecnica') or '-'
+    tipo_tel   = v('tipo_telhado', 'material_telhado') or '-'
+    riscos     = v('riscos_identificados') or 'Nenhum risco critico identificado'
+
+    def campo_row(label, valor):
+        return [SP(f'<b>{label}</b>', s_label), SP(valor, s_valor)]
+
+    def make_table(data, col_w, row_highlights=None):
+        t = Table(data, colWidths=col_w)
+        styles = [
+            ('GRID', (0,0), (-1,-1), 0.4, CINZA_BD),
+            ('PADDING', (0,0), (-1,-1), 5),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('ROWBACKGROUNDS', (0,0), (-1,-1), [BRANCO, VERDE_CLARO]),
+        ]
+        for ri in (row_highlights or []):
+            styles += [
+                ('BACKGROUND', (0,ri), (-1,ri), VERDE),
+                ('TEXTCOLOR', (0,ri), (-1,ri), BRANCO),
+                ('SPAN', (0,ri), (1,ri)),
+            ]
+        t.setStyle(TableStyle(styles))
+        return t
+
+    # ── CAPA ─────────────────────────────────────────────────────────────────
+    story.append(Spacer(1, 0.2*cm))
+    story.append(SP('RELATORIO DE VISTORIA TECNICA', s_titulo))
+    story.append(SP('Check list para Aumento de Carga', s_sub))
+    story.append(SP('HIPERDINAMICA ENGENHARIA - Documento Tecnico Oficial', s_modelo))
+    story.append(HRFlowable(width='100%', thickness=2, color=VERDE, spaceAfter=8))
+
+    capa_d = [
+        [SP('<b>Cliente</b>', s_label), SP(nome, s_valor),
+         SP('<b>Potencia</b>', s_label), SP(f'{pot_kw} kW', s_valor)],
+        [SP('<b>Cidade</b>', s_label),  SP(f'{cidade_s}/{estado_s}', s_valor),
+         SP('<b>Data</b>', s_label),    SP(datetime.now().strftime('%d/%m/%Y'), s_valor)],
+        [SP('<b>Tipo</b>', s_label),    SP(sol.get_tipo_display(), s_valor),
+         SP('<b>Norma</b>', s_label),   SP('DIS-NOR-030 - Rev. 07', s_valor)],
     ]
-    info_table = safe_table(info_data, colWidths=[3*cm, 6.5*cm, 3*cm, 4*cm])
-    info_table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, -1), CINZA_CLARO),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E0E0E0')),
-        ('ROWBACKGROUNDS', (0, 0), (-1, -1), [BRANCO, VERDE_CLARO]),
-        ('PADDING', (0, 0), (-1, -1), 6),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+    ct = Table(capa_d, colWidths=[3.5*cm, 7*cm, 3*cm, 4*cm])
+    ct.setStyle(TableStyle([
+        ('ROWBACKGROUNDS', (0,0), (-1,-1), [BRANCO, VERDE_CLARO]),
+        ('GRID', (0,0), (-1,-1), 0.4, CINZA_BD),
+        ('PADDING', (0,0), (-1,-1), 6),
+        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
     ]))
-    story.append(info_table)
+    story.append(ct)
     story.append(Spacer(1, 0.4*cm))
 
-    # Parse and render the AI-generated report text as sections
-    def render_text_sections(text, heading_style, body_style):
-        lines = text.split('\n')
-        for line in lines:
-            line = line.strip()
-            if not line:
-                story.append(Spacer(1, 0.15*cm))
-                continue
-            if line.startswith('# ') or (line.isupper() and len(line) > 10):
-                story.append(Paragraph(line.lstrip('# '), heading_style))
-            elif line.startswith('## ') or line.startswith('**') and line.endswith('**'):
-                story.append(Paragraph(line.lstrip('# ').strip('*'), style_h2))
-            elif line.startswith('•') or line.startswith('-') or line.startswith('*'):
-                story.append(Paragraph(f'&bull; {line.lstrip("•-* ")}', body_style))
-            elif line.startswith('|'):
-                pass  # Tables handled separately
-            else:
-                story.append(Paragraph(line, body_style))
+    # ── 1. OBJETIVO ──────────────────────────────────────────────────────────
+    story.append(SP('1. OBJETIVO DA VISTORIA: AUMENTO DE CARGA', s_secao))
+    for obj in [
+        f'Implantacao de usina fotovoltaica com potencia estimada de {pot_kw} kW',
+        'Avaliacao da viabilidade tecnica da rede eletrica',
+        'Identificacao de possiveis limitacoes da concessionaria',
+        'Definicao preliminar do ponto de conexao',
+        'Estudo preliminar para homologacao junto a concessionaria',
+    ]:
+        story.append(SP(f'- {obj}', s_bullet))
+    story.append(Spacer(1, 0.2*cm))
 
-    # Section 1 — Relatório principal
-    story.append(Paragraph('1. OBJETIVO E IDENTIFICAÇÃO', style_h1))
-    render_text_sections(relatorio, style_h1, style_body)
-
-    story.append(PageBreak())
-
-    # Section 2 — Lista de Materiais
-    story.append(Paragraph('2. LISTA DE MATERIAIS DO PADRÃO DE ENTRADA', style_h1))
-    story.append(Spacer(1, 0.3*cm))
-
-    # Parse markdown table from lista_materiais
-    mat_lines = lista_materiais.split('\n')
-    table_rows = []
-    in_table = False
-    for line in mat_lines:
-        if line.startswith('|') and '---' not in line:
-            cells = [c.strip() for c in line.split('|') if c.strip()]
-            if len(cells) >= 2:  # ignorar linhas com menos de 2 células
-                in_table = True
-                table_rows.append(cells)
-        else:
-            if in_table and table_rows:
-                # Render collected table
-                col_widths = [0.8*cm, 3.5*cm, 5*cm, 3*cm, 1.5*cm, 1.8*cm]
-                # Converter células string para Paragraph
-                safe_rows = []
-                for row in table_rows:
-                    safe_row = [Paragraph(str(cell), style_body) if isinstance(cell, str) else cell for cell in row]
-                    safe_rows.append(safe_row)
-                t = safe_table(safe_rows, colWidths=col_widths[:len(safe_rows[0])])
-                t.setStyle(TableStyle([
-                    ('BACKGROUND', (0, 0), (-1, 0), VERDE),
-                    ('TEXTCOLOR', (0, 0), (-1, 0), BRANCO),
-                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                    ('FONTSIZE', (0, 0), (-1, -1), 8),
-                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [BRANCO, VERDE_CLARO]),
-                    ('GRID', (0, 0), (-1, -1), 0.3, colors.HexColor('#BDBDBD')),
-                    ('PADDING', (0, 0), (-1, -1), 5),
-                    ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                ]))
-                story.append(t)
-                story.append(Spacer(1, 0.3*cm))
-                table_rows = []
-                in_table = False
-            if line.strip():
-                story.append(Paragraph(line.strip().lstrip('#').strip(), style_body))
-
-    story.append(PageBreak())
-
-    # Section 3 — Orientação Técnica
-    story.append(Paragraph('3. ORIENTAÇÃO TÉCNICA PRELIMINAR', style_h1))
-    render_text_sections(orientacao, style_h1, style_body)
-
-    story.append(PageBreak())
-
-    # Section 4 — Registro fotográfico
-    story.append(Paragraph('4. REGISTRO FOTOGRÁFICO', style_h1))
-    story.append(Spacer(1, 0.3*cm))
-
-    fotos_validas = []
-    for path in fotos_paths:
-        try:
-            if os.path.exists(path):
-                fotos_validas.append(path)
-        except Exception:
-            pass
-
-    if fotos_validas:
-        FOTO_W = 8.2*cm
-        FOTO_H = 7*cm
-        for i in range(0, len(fotos_validas), 2):
-            row_cells = []
-            for j in range(2):
-                idx = i + j
-                if idx < len(fotos_validas):
-                    try:
-                        img = RLImage(fotos_validas[idx], width=FOTO_W, height=FOTO_H)
-                        label_texts = ['Vista Geral', 'Vista Superior / Drone', 'Rede Elétrica / Poste',
-                                       'Transformador', 'Padrão de Entrada', 'Quadro de Barramento',
-                                       'Estrutura do Telhado', 'Medidor / Detalhe',
-                                       'Documento', 'Conta de Energia']
-                        label = label_texts[idx] if idx < len(label_texts) else f'Foto {idx+1}'
-                        cell_content = [img, Paragraph(f'<b>{label}</b>', style_label), Paragraph('Obs: _______________', style_label)]
-                        row_cells.append(cell_content)
-                    except Exception:
-                        row_cells.append([Paragraph(f'Foto {idx+1} não disponível', style_body)])
-                else:
-                    row_cells.append([''])
-
-            if row_cells:
-                foto_table = safe_table([row_cells], colWidths=[8.5*cm, 8.5*cm])
-                foto_table.setStyle(TableStyle([
-                    ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-                    ('PADDING', (0, 0), (-1, -1), 6),
-                    ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E0E0E0')),
-                    ('BACKGROUND', (0, 0), (-1, -1), CINZA_CLARO),
-                ]))
-                story.append(foto_table)
-                story.append(Spacer(1, 0.4*cm))
-    else:
-        story.append(Paragraph('Fotos de vistoria serão inseridas conforme registro de campo.', style_body))
-
-    # Signature section
-    story.append(Spacer(1, 1*cm))
-    story.append(HRFlowable(width='100%', thickness=1, color=VERDE, spaceAfter=8))
-    sig_data = [
-        [Paragraph('<b>Responsável Técnico</b>', style_label), Paragraph('<b>Empresa</b>', style_label)],
-        [Paragraph('Eng. Affonso de Genaro Junior', style_value), Paragraph('Hiperdinâmica Engenharia', style_value)],
-        [Paragraph('CREA-BA 18.373', style_value), Paragraph('CNPJ: 26.874.430/0001-26', style_value)],
-        [Paragraph(datetime.now().strftime('Data: %d/%m/%Y'), style_value), Paragraph('Costa Azul, Salvador-BA', style_value)],
+    # ── 2. IDENTIFICAÇÃO ─────────────────────────────────────────────────────
+    story.append(SP('2. IDENTIFICACAO DO PROPRIETARIO', s_secao))
+    id_d = [
+        campo_row('Nome Completo', nome),
+        campo_row('CPF', cpf),
+        campo_row('CNPJ', cnpj),
+        campo_row('Telefone', tel),
+        campo_row('E-mail', email_c),
+        [SP('<b>REPRESENTANTE TECNICO</b>', s_label), SP('', s_valor)],
+        campo_row('Concessionaria', 'Neoenergia Coelba'),
+        campo_row('Estado', 'Bahia'),
+        campo_row('Norma de Referencia', 'DIS-NOR-030 - Revisao 07'),
+        campo_row('Responsavel Tecnico', 'Eng. Affonso de Genaro Junior'),
+        campo_row('CREA-BA', '18.373'),
+        [SP('<b>INFORMACOES DO PROJETO</b>', s_label), SP('', s_valor)],
+        campo_row('Conta Contrato', conta_c),
+        campo_row('Numero do Medidor', medidor),
+        campo_row('Tipo de Uso', tipo_uso),
+        campo_row('Padrao de Entrada', padrao),
+        campo_row('Tensao de Alimentacao', tensao),
+        campo_row('Sistema de Alimentacao', sist_al),
+        campo_row('Tipo de Medicao', tipo_med),
+        campo_row('Carga Atual Instalada (kW)', carga_kw),
+        campo_row('Soma dos Inversores (kW)', pot_kw),
+        campo_row('CEP', cep_s),
+        campo_row('Endereco', end_s),
+        campo_row('Localizacao', f'{cidade_s}/{estado_s}'),
     ]
-    sig_table = safe_table(sig_data, colWidths=[8.5*cm, 8.5*cm])
-    sig_table.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), VERDE_CLARO),
-        ('PADDING', (0, 0), (-1, -1), 6),
-        ('GRID', (0, 0), (-1, -1), 0.3, colors.HexColor('#C8E6C9')),
-    ]))
-    story.append(sig_table)
+    story.append(make_table(id_d, [6*cm, 11.7*cm], row_highlights=[5, 11]))
+    story.append(Spacer(1, 0.3*cm))
 
-    doc.build(story, onFirstPage=header_footer, onLaterPages=header_footer, canvasmaker=NumberedCanvas)
+    # ── 3. ANÁLISE ELÉTRICA ───────────────────────────────────────────────────
+    story.append(SP('3. ANALISE ELETRICA', s_secao))
+    story.append(make_table([
+        campo_row('Transformador proximo identificado', transf),
+        campo_row('Potencia estimada do transformador', pot_tr),
+        campo_row('Distancia ate o ponto de conexao', dist_cx),
+        campo_row('Condicao do barramento', barram),
+        campo_row('Disjuntor recomendado (padrao Coelba)', disjuntor),
+        campo_row('Tipo de padrao recomendado', pad_rec),
+    ], [7*cm, 10.7*cm]))
+    story.append(Spacer(1, 0.3*cm))
+
+    # ── 4. VIABILIDADE TÉCNICA ────────────────────────────────────────────────
+    story.append(SP('4. VIABILIDADE TECNICA', s_secao))
+    story.append(SP('O local vistoriado apresenta condicoes preliminares para implantacao de sistema fotovoltaico, condicionado a analise da concessionaria e disponibilidade da rede eletrica.', s_body))
+
+    # ── 5. EXIGÊNCIAS ─────────────────────────────────────────────────────────
+    story.append(SP('5. EXIGENCIAS DA CONCESSIONARIA', s_secao))
+    story.append(SP('As instalacoes deverao seguir as normas tecnicas da concessionaria Neoenergia Coelba e normas da ABNT aplicaveis, em especial a DIS-NOR-030 - Revisao 07.', s_body))
+
+    # ── 6. ANÁLISE ESTRUTURAL ─────────────────────────────────────────────────
+    story.append(SP('6. ANALISE ESTRUTURAL', s_secao))
+    story.append(make_table([
+        campo_row('Condicoes da estrutura', cond_est),
+        campo_row('Area disponivel estimada (m2)', area_s),
+        campo_row('Possiveis sombreamentos', sombr),
+        campo_row('Tipo de telhado / material', tipo_tel),
+    ], [6*cm, 11.7*cm]))
+    story.append(Spacer(1, 0.3*cm))
+
+    # ── 7. REGISTRO FOTOGRÁFICO ───────────────────────────────────────────────
+    story.append(PageBreak())
+    story.append(SP('7. REGISTRO FOTOGRAFICO', s_secao))
+
+    LABELS = ['Vista Geral do Local / Fachada', 'Vista Superior / Drone',
+              'Rede Eletrica / Poste', 'Transformador', 'Padrao de Entrada',
+              'Quadro de Barramento', 'Estrutura do Telhado', 'Medidor / Detalhe',
+              'Documento do Titular', 'Conta de Energia', 'Sombreamentos']
+
+    FW, FH = 8.2*cm, 6.5*cm
+    fotos_v = [p for p in fotos_paths if p and os.path.exists(p)]
+
+    total = max(len(fotos_v), 2)
+    for i in range(0, total, 2):
+        row = []
+        for j in range(2):
+            idx = i + j
+            label = LABELS[idx] if idx < len(LABELS) else f'Foto {idx+1}'
+            if idx < len(fotos_v):
+                try:
+                    img = RLImage(fotos_v[idx], width=FW, height=FH)
+                    cell = [img, SP(f'<b>{label}</b>', s_fl), SP('Obs: ________________________', s_fobs)]
+                except Exception:
+                    cell = [Spacer(1, FH), SP(f'<b>{label}</b>', s_fl), SP('Foto nao disponivel', s_fobs)]
+            else:
+                cell = [Spacer(1, FH), SP(f'<b>{label}</b>', s_fl), SP('', s_fobs)]
+            row.append(cell)
+        if len(row) == 1:
+            row.append([''])
+        ft = Table([row], colWidths=[8.6*cm, 8.6*cm])
+        ft.setStyle(TableStyle([
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+            ('PADDING', (0,0), (-1,-1), 5),
+            ('GRID', (0,0), (-1,-1), 0.4, CINZA_BD),
+            ('BACKGROUND', (0,0), (-1,-1), CINZA_CL),
+        ]))
+        story.append(ft)
+        story.append(Spacer(1, 0.3*cm))
+
+    # ── 8. CONCLUSÃO ─────────────────────────────────────────────────────────
+    story.append(SP('8. CONCLUSAO TECNICA', s_secao))
+    story.append(SP(f'- Local apresenta condicoes favoraveis: {conclusao}', s_bullet))
+    story.append(SP(f'- Observacoes: {riscos}', s_bullet))
+    if sol.observacoes:
+        story.append(SP(f'- Notas do tecnico: {sol.observacoes}', s_bullet))
+
+    # ── 9. PRÓXIMOS PASSOS ────────────────────────────────────────────────────
+    story.append(SP('9. PROXIMOS PASSOS DA EQUIPE', s_secao))
+    for passo in [
+        f'Adequacao do padrao de entrada ({pad_rec})',
+        f'Dimensionamento do disjuntor geral ({disjuntor})',
+        'Desenvolvimento do projeto fotovoltaico',
+        'Avaliacao final da capacidade do transformador',
+        'Solicitacao de aumento de carga junto a concessionaria',
+    ]:
+        story.append(SP(f'- {passo}', s_bullet))
+    story.append(Spacer(1, 0.4*cm))
+
+    # ── ASSINATURA ────────────────────────────────────────────────────────────
+    story.append(HRFlowable(width='100%', thickness=1, color=VERDE, spaceAfter=8))
+    ass_d = [
+        [SP('<b>Responsavel Tecnico</b>', s_ass_l), SP('<b>Empresa</b>', s_ass_l)],
+        [Spacer(1, 0.8*cm), Spacer(1, 0.8*cm)],
+        [SP('________________________________', s_ass_v), SP('________________________________', s_ass_v)],
+        [SP('Eng. Affonso de Genaro Junior', s_ass_v), SP('Hiperdinamica Engenharia', s_ass_v)],
+        [SP('CREA-BA 18.373', s_ass_v), SP('CNPJ: 26.874.430/0001-26', s_ass_v)],
+        [SP(datetime.now().strftime('Data: %d/%m/%Y'), s_ass_v), SP('Costa Azul, Salvador-BA', s_ass_v)],
+    ]
+    at = Table(ass_d, colWidths=[8.85*cm, 8.85*cm])
+    at.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (-1,0), VERDE_CLARO),
+        ('BACKGROUND', (0,2), (-1,-1), CINZA_CL),
+        ('GRID', (0,0), (-1,-1), 0.3, colors.HexColor('#DDDDDD')),
+        ('PADDING', (0,0), (-1,-1), 6),
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+    ]))
+    story.append(at)
+
+    doc_obj.build(story, onFirstPage=header_footer, onLaterPages=header_footer)
     buf.seek(0)
     return buf.read()
-
 
 def _save_to_drive(sol, pdf_bytes, filename):
     """Save generated PDF to Google Drive (optional)."""
@@ -620,10 +702,10 @@ def processar_vistoria_task(self, solicitacao_id):
         fotos = sol.arquivos.filter(tipo='foto_vistoria').order_by('ordem')
 
         doc_b64 = _b64_from_file(doc_arquivo.arquivo) if doc_arquivo else ''
-        doc_mime = 'image/jpeg'
+        doc_mime = _get_mime_from_file(doc_arquivo.arquivo) if doc_arquivo else 'image/jpeg'
         conta_b64 = _b64_from_file(conta_arquivo.arquivo) if conta_arquivo else ''
-        conta_mime = 'image/jpeg'
-        fotos_data = [(_b64_from_file(f.arquivo), 'image/jpeg') for f in fotos]
+        conta_mime = _get_mime_from_file(conta_arquivo.arquivo) if conta_arquivo else 'image/jpeg'
+        fotos_data = [(_b64_from_file(f.arquivo), _get_mime_from_file(f.arquivo)) for f in fotos]
         fotos_paths = [f.arquivo.path for f in fotos if os.path.exists(f.arquivo.path)]
 
         # Step 1: Vision extraction

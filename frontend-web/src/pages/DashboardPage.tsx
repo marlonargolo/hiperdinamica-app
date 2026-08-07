@@ -52,12 +52,12 @@ export default function DashboardPage() {
   return (
     <div className="min-h-full bg-gray-50">
       {/* Page header */}
-      <div className="bg-white border-b border-gray-100 px-8 py-6">
+      <div className="bg-white border-b border-gray-100 px-4 lg:px-8 py-4 lg:py-6">
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
         <p className="text-gray-500 text-sm mt-1">Visão geral das vistorias técnicas fotovoltaicas</p>
       </div>
 
-      <div className="p-8 space-y-8">
+      <div className="p-4 lg:p-8 space-y-6">
         {/* Stats grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {stats.map(st => (
@@ -73,7 +73,7 @@ export default function DashboardPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
           {/* Chart */}
           <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
             <h2 className="font-bold text-gray-800 mb-1">Vistorias por Status</h2>
