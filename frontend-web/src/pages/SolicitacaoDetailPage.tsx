@@ -30,8 +30,9 @@ function PhotoThumb({ url, label, size = 'md' }: { url?: string; label?: string;
   const [err, setErr] = useState(false);
   const [open, setOpen] = useState(false);
   const dim = size === 'sm' ? 'h-20 w-20' : size === 'lg' ? 'h-56 w-full' : 'h-36 w-full';
+  const isPdf = url?.toLowerCase().endsWith('.pdf');
 
-  if (!url || err) {
+  if (!url) {
     return (
       <div className={`${dim} rounded-xl bg-gray-100 flex flex-col items-center justify-center gap-1`}>
         <ImageIcon className="w-6 h-6 text-gray-300" />
@@ -40,21 +41,40 @@ function PhotoThumb({ url, label, size = 'md' }: { url?: string; label?: string;
     );
   }
 
+  if (isPdf) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer"
+        className={`${dim} rounded-xl bg-red-50 border-2 border-red-100 flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-red-100 transition-colors group no-underline`}>
+        <span className="text-4xl">📄</span>
+        <span className="text-xs text-red-600 font-semibold text-center px-2 leading-tight">{label || 'PDF'}</span>
+        <span className="text-xs text-red-400 flex items-center gap-1">
+          <ExternalLink className="w-3 h-3" /> Abrir PDF
+        </span>
+      </a>
+    );
+  }
+
+  if (err) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer"
+        className={`${dim} rounded-xl bg-gray-50 border border-gray-200 flex flex-col items-center justify-center gap-1 hover:bg-gray-100 transition-colors`}>
+        <ImageIcon className="w-6 h-6 text-gray-300" />
+        {label && <span className="text-xs text-gray-400 text-center px-1">{label}</span>}
+        <span className="text-xs text-blue-500 flex items-center gap-1"><ExternalLink className="w-3 h-3" /> Abrir</span>
+      </a>
+    );
+  }
+
   return (
     <>
       <div className={`${dim} relative rounded-xl overflow-hidden cursor-pointer group`} onClick={() => setOpen(true)}>
-        <img
-          src={url}
-          alt={label || 'foto'}
+        <img src={url} alt={label || 'foto'}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          onError={() => setErr(true)}
-          crossOrigin="anonymous"
-        />
+          onError={() => setErr(true)} />
         <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
           <ExternalLink className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
         </div>
       </div>
-      {/* Lightbox */}
       {open && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4" onClick={() => setOpen(false)}>
           <img src={url} alt={label} className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain" />
@@ -66,10 +86,8 @@ function PhotoThumb({ url, label, size = 'md' }: { url?: string; label?: string;
   );
 }
 
-// Google Maps embed
-const MAPS_KEY = 'AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o';
-
 function MapsEmbed({ lat, lng, address }: { lat: string; lng: string; address?: string }) {
+  const MAPS_KEY = 'AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o';
   const [useOSM, setUseOSM] = React.useState(false);
   const satelliteUrl = `https://www.google.com/maps/embed/v1/view?key=${MAPS_KEY}&center=${lat},${lng}&zoom=19&maptype=satellite`;
   const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${parseFloat(lng)-0.003},${parseFloat(lat)-0.003},${parseFloat(lng)+0.003},${parseFloat(lat)+0.003}&layer=mapnik&marker=${lat},${lng}`;
@@ -171,14 +189,14 @@ export default function SolicitacaoDetailPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Top bar */}
-      <div className="bg-white border-b border-gray-100 px-8 py-4 flex items-start justify-between">
+      <div className="bg-white border-b border-gray-100 px-4 lg:px-8 py-3 lg:py-4 flex items-start justify-between gap-2">
         <div className="flex items-center gap-4">
           <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-xl transition-colors">
             <ArrowLeft className="w-5 h-5 text-gray-600" />
           </button>
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-xl font-bold text-gray-900">{sol.cliente?.nome}</h1>
+              <h1 className="text-base lg:text-xl font-bold text-gray-900 truncate">{sol.cliente?.nome}</h1>
               <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-semibold ${sc.bg} ${sc.text}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />
                 {sol.status_display}
@@ -198,7 +216,7 @@ export default function SolicitacaoDetailPage() {
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 shrink-0 flex-wrap justify-end">
           {sol.status === 'documentacao_gerada' && (
             <button onClick={handleFinalizar}
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium text-sm transition-colors">
@@ -224,8 +242,8 @@ export default function SolicitacaoDetailPage() {
       )}
 
       {/* Tabs */}
-      <div className="bg-white border-b border-gray-100 px-8">
-        <div className="flex gap-1">
+      <div className="bg-white border-b border-gray-100 px-2 lg:px-8 overflow-x-auto">
+        <div className="flex gap-1 min-w-max">
           {tabs.map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id as any)}
               className={`flex items-center gap-2 px-4 py-3.5 text-sm font-medium border-b-2 transition-colors ${
@@ -238,11 +256,11 @@ export default function SolicitacaoDetailPage() {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-auto p-8">
+      <div className="flex-1 overflow-auto p-4 lg:p-8">
 
         {/* DADOS */}
         {activeTab === 'dados' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-4xl">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Section title="👤 Identificação do Proprietário">
               <Field label="Nome" value={sol.nome_titular} />
               <Field label="CPF / CNPJ" value={sol.cpf_cnpj} />
@@ -290,7 +308,7 @@ export default function SolicitacaoDetailPage() {
                 <h3 className="font-semibold text-gray-700 mb-4 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-green-600" /> Documentos do Cliente
                 </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {docs_cliente.map((a: any) => (
                     <div key={a.id} className="space-y-2">
                       <PhotoThumb url={a.url} label={TIPO_LABELS[a.tipo] || a.tipo} size="lg" />
@@ -312,7 +330,7 @@ export default function SolicitacaoDetailPage() {
                   <p>Nenhuma foto de vistoria enviada.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {fotos_vistoria.map((a: any, i: number) => (
                     <div key={a.id} className="space-y-2">
                       <PhotoThumb url={a.url} label={a.descricao || `Foto ${i + 1}`} size="lg" />

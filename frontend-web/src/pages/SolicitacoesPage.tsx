@@ -48,7 +48,7 @@ export default function SolicitacoesPage() {
   return (
     <div className="min-h-full bg-gray-50">
       {/* Header */}
-      <div className="bg-white border-b border-gray-100 px-8 py-6">
+      <div className="bg-white border-b border-gray-100 px-4 lg:px-8 py-4 lg:py-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Vistorias</h1>
@@ -57,9 +57,9 @@ export default function SolicitacoesPage() {
         </div>
       </div>
 
-      <div className="p-8">
+      <div className="p-4 lg:p-8">
         {/* Filters */}
-        <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm mb-6 flex gap-3 flex-wrap">
+        <div className="bg-white rounded-2xl p-3 lg:p-4 border border-gray-100 shadow-sm mb-4 flex gap-2 flex-wrap">
           <div className="flex-1 min-w-48 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input value={search} onChange={e => setSearch(e.target.value)}
@@ -77,7 +77,7 @@ export default function SolicitacoesPage() {
 
         {/* Cards grid */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {[1,2,3,4,5,6].map(i => <div key={i} className="h-44 bg-white rounded-2xl animate-pulse border border-gray-100" />)}
           </div>
         ) : filtered.length === 0 ? (
@@ -87,7 +87,7 @@ export default function SolicitacoesPage() {
             <p className="text-gray-400 text-sm">Tente ajustar os filtros de busca.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {filtered.map(sol => (
               <div key={sol.id} onClick={() => navigate(`/solicitacoes/${sol.id}`)}
                 className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-green-200 transition-all cursor-pointer group p-5">
