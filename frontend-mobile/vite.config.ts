@@ -4,6 +4,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: '/cliente/',
+  resolve: {
+    dedupe: ['react', 'react-dom', 'react-router-dom'],
+  },
   plugins: [
     react(),
     VitePWA({

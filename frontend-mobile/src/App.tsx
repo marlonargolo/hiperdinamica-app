@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
+import { Toaster } from 'sonner';
 import { useAuth } from './hooks/useAuth';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
@@ -18,7 +18,7 @@ export default function App() {
 
   return (
     <BrowserRouter basename="/cliente">
-      <Toaster position="top-center" toastOptions={{ duration: 3000 }} />
+      <Toaster position="top-center" duration={3000} richColors />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<PrivateRoute><HomePage /></PrivateRoute>} />
