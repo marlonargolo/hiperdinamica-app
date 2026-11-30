@@ -207,7 +207,7 @@ export default function NovaVistoriaPage() {
         <div className="w-9" />
       </div>
       <iframe
-        src="/map-picker.html"
+        src={`${import.meta.env.BASE_URL}map-picker.html`}
         className="flex-1 w-full border-0"
         title="Mapa"
       />

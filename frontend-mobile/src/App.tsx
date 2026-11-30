@@ -17,7 +17,7 @@ export default function App() {
   useEffect(() => { loadFromStorage(); }, []);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/cliente">
       <Toaster position="top-center" toastOptions={{ duration: 3000 }} />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
