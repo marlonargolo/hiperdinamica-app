@@ -2,7 +2,7 @@ import React from 'react';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSolicitacao, alterarStatus, processarSolicitacao } from '../services/api';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 import {
   ArrowLeft, Play, Download, Clock, User, MapPin, Zap,
   FileText, Image as ImageIcon, CheckCircle, RefreshCw, ExternalLink, AlertTriangle,
