@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 import { getSolicitacao } from '../services/api';
 import { COLORS, STATUS_COLORS } from '../utils/theme';
 
