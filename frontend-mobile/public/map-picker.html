@@ -1,11 +1,3 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { WebView } from 'react-native-webview';
-import { COLORS } from '../utils/theme';
-
-const MAPS_KEY = 'AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o';
-
-const mapsHtml = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -31,9 +23,7 @@ html,body { width:100%; height:100%; overflow:hidden; }
   opacity:0.4; transition:opacity 0.2s;
 }
 #btn.active { opacity:1; }
-#search {
-  position:fixed; top:12px; left:12px; right:12px; z-index:1000;
-}
+#search { position:fixed; top:12px; left:12px; right:12px; z-index:1000; }
 #searchBox {
   width:100%; padding:14px 18px; border-radius:16px; border:none;
   box-shadow:0 4px 20px rgba(0,0,0,0.25);
@@ -68,19 +58,17 @@ html,body { width:100%; height:100%; overflow:hidden; }
 </div>
 <script>
 var map, marker, selected = null, geocoder;
+var MAPS_KEY = new URLSearchParams(window.location.search).get('key') || '';
 
 function initMap() {
   geocoder = new google.maps.Geocoder();
   map = new google.maps.Map(document.getElementById('map'), {
     center: { lat: -12.9714, lng: -38.5014 },
-    zoom: 14,
-    mapTypeId: 'hybrid',
-    disableDefaultUI: true,
-    zoomControl: true,
+    zoom: 14, mapTypeId: 'hybrid',
+    disableDefaultUI: true, zoomControl: true,
     zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_CENTER },
     tilt: 0
   });
-
   var input = document.getElementById('searchBox');
   var ac = new google.maps.places.Autocomplete(input, {
     componentRestrictions: { country: 'br' },
@@ -93,7 +81,6 @@ function initMap() {
     map.setZoom(19);
     placeMarker(place.geometry.location, place.formatted_address, place.place_id || '');
   });
-
   map.addListener('click', function(e) {
     placeMarker(e.latLng, 'Carregando endereço...', '');
     geocoder.geocode({ location: e.latLng }, function(results, status) {
@@ -117,87 +104,20 @@ function placeMarker(pos, addr, pid) {
   marker = new google.maps.Marker({
     position: pos, map: map,
     animation: google.maps.Animation.DROP,
-    icon: {
-      path: google.maps.SymbolPath.CIRCLE,
-      scale: 12, fillColor: '#1A7A2E', fillOpacity: 1,
-      strokeColor: '#fff', strokeWeight: 3
-    }
+    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 12, fillColor: '#1A7A2E', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 }
   });
-  var shortAddr = addr.length > 80 ? addr.substring(0,80) + '...' : addr;
-  document.getElementById('addr').textContent = shortAddr;
+  document.getElementById('addr').textContent = addr.length > 80 ? addr.substring(0,80) + '...' : addr;
   document.getElementById('btn').classList.add('active');
   selected = { lat: pos.lat ? pos.lat() : pos.lat, lng: pos.lng ? pos.lng() : pos.lng, addr: addr, pid: pid };
 }
 
 function confirmar() {
   if (!selected) return;
-  window.ReactNativeWebView.postMessage(JSON.stringify(selected));
+  window.parent.postMessage(JSON.stringify(selected), '*');
 }
 </script>
 <script async defer
-  src="https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&libraries=places&callback=initMap&language=pt-BR">
+  src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDPzccMHQgM03zWlof_gE9K0hnTWTAwl0o&libraries=places&callback=initMap&language=pt-BR">
 </script>
 </body>
 </html>
-`;
-
-interface Props {
-  onConfirm: (data: { lat: number; lng: number; addr: string; pid: string }) => void;
-  onClose: () => void;
-}
-
-export default function MapPickerScreen({ onConfirm, onClose }: Props) {
-  const [loading, setLoading] = useState(true);
-
-  const handleMessage = (event: any) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      onConfirm(data);
-    } catch {}
-  };
-
-  return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-          <Text style={styles.closeTxt}>✕</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>📍 Selecionar Local no Mapa</Text>
-        <View style={{ width: 40 }} />
-      </View>
-      {loading && (
-        <View style={styles.loader}>
-          <ActivityIndicator color={COLORS.primary} size="large" />
-          <Text style={styles.loaderTxt}>Carregando mapa de satélite...</Text>
-        </View>
-      )}
-      <WebView
-        source={{ html: mapsHtml }}
-        onMessage={handleMessage}
-        onLoad={() => setLoading(false)}
-        javaScriptEnabled
-        domStorageEnabled
-        geolocationEnabled
-        style={{ flex: 1, opacity: loading ? 0 : 1 }}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  header: {
-    backgroundColor: '#0D1117', paddingTop: 52, paddingBottom: 14,
-    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
-  closeBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,.15)', alignItems: 'center', justifyContent: 'center',
-  },
-  closeTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  title: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  loader: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: '#0D1117', alignItems: 'center', justifyContent: 'center', zIndex: 10,
-  },
-  loaderTxt: { color: 'rgba(255,255,255,.6)', marginTop: 12, fontSize: 14 },
-});

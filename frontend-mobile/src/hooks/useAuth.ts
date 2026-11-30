@@ -1,36 +1,35 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface User { id: number; email: string; nome: string; tipo: string; }
 
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
-  setAuth: (user: User, access: string, refresh: string) => Promise<void>;
-  logout: () => Promise<void>;
-  loadFromStorage: () => Promise<void>;
+  setAuth: (user: User, access: string, refresh: string) => void;
+  logout: () => void;
+  loadFromStorage: () => void;
 }
 
 export const useAuth = create<AuthState>((set) => ({
   user: null,
   isAuthenticated: false,
-  setAuth: async (user, access, refresh) => {
-    await AsyncStorage.multiSet([
-      ['access_token', access],
-      ['refresh_token', refresh],
-      ['user', JSON.stringify(user)],
-    ]);
+  setAuth: (user, access, refresh) => {
+    localStorage.setItem('access_token', access);
+    localStorage.setItem('refresh_token', refresh);
+    localStorage.setItem('user', JSON.stringify(user));
     set({ user, isAuthenticated: true });
   },
-  logout: async () => {
-    await AsyncStorage.multiRemove(['access_token', 'refresh_token', 'user']);
+  logout: () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user');
     set({ user: null, isAuthenticated: false });
   },
-  loadFromStorage: async () => {
-    const userJson = await AsyncStorage.getItem('user');
-    const token = await AsyncStorage.getItem('access_token');
-    if (userJson && token) {
-      set({ user: JSON.parse(userJson), isAuthenticated: true });
-    }
+  loadFromStorage: () => {
+    try {
+      const userJson = localStorage.getItem('user');
+      const token = localStorage.getItem('access_token');
+      if (userJson && token) set({ user: JSON.parse(userJson), isAuthenticated: true });
+    } catch {}
   },
 }));
