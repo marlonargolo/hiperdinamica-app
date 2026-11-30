@@ -43,8 +43,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    ports:
-      - "8000:8000"
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
@@ -65,13 +63,21 @@ services:
       - backend
     command: celery -A hiperdinamica worker -l info -c 2 --max-tasks-per-child 10
 
+  # Painel da empresa (acessível em /)
   frontend-web:
     build:
       context: ./frontend-web
       dockerfile: Dockerfile
     restart: always
-    ports:
-      - "3000:80"
+    depends_on:
+      - backend
+
+  # App do cliente (acessível em /cliente/)
+  frontend-mobile:
+    build:
+      context: ./frontend-mobile
+      dockerfile: Dockerfile
+    restart: always
     depends_on:
       - backend
 
@@ -88,6 +94,7 @@ services:
     depends_on:
       - backend
       - frontend-web
+      - frontend-mobile
 
 volumes:
   postgres_data:
